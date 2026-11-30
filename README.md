@@ -7,6 +7,7 @@ Synthetic EV battery factory-to-field lakehouse on Cloudera (CDE, Impala, CAI, D
 | Build plan and milestones | [PLAN.md](PLAN.md) |
 | CAI model selection, gate and deployment | [README_CAI.md](README_CAI.md) |
 | CAI demo notebook (train → gate → production) | [notebooks/cai_demo.ipynb](notebooks/cai_demo.ipynb) |
+| CAI notebook: X-ray and film images through Spark, where the rule stops | [notebooks/xray_images_demo.ipynb](notebooks/xray_images_demo.ipynb) |
 | Quality workbench (Streamlit on CAI) | subdomain `evx-workbench` on the federal CAI workspace |
 | Vision & documents workbench (images, EDR) | subdomain `evx-vision` — `app/launch_vision_app.py` |
 | Dashboards (Factory, Traceability, Fleet) | `dataviz/build_dashboard.py` |

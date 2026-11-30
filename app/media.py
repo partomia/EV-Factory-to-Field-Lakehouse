@@ -112,7 +112,7 @@ def kerberos_ticket() -> bool:
     if not shutil.which("klist"):
         return False
     try:
-        return subprocess.call(["klist", "-s"], timeout=10) == 0
+        return subprocess.call(["klist", "-s"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10) == 0
     except Exception:  # noqa: BLE001
         return False
 

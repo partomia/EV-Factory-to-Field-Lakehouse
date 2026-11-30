@@ -916,3 +916,18 @@
   planted sub-threshold overhang); 35 of those cells reached a vehicle, 27 on the WORKLIST. Extracted box equals
   the vendor box on 9,483 of 9,483. Shortcomings S1-S11, the OGX files to reuse, and estimates E1-E9 (only E1
   fits in an hour; the OGX-level image layer is about 1.5-2 weeks).
+
+## 2026-11-30 13:00 IST - X-ray images notebook
+
+- `notebooks/xray_images_demo.ipynb` (23 cells, saved without outputs), companion to `docs/XRAY_IMAGES_SPARK.md`:
+  landing and bronze counts, one catalogued image and the fault 3 quarantine, decode and measure in the notebook
+  with `extract/png.py` + `extract/metrics.py` against `silver.qc_image_metric`, verdict against pixels, the 112
+  PASS-with-overhang cells (35 in vehicles, 27 WORKLIST), film, fault 3 in `ref.recon_result`, a stress test,
+  and the enhancement table. Image bytes come from `raw_path` (IDBroker in CAI); where they are not reachable
+  the image is regenerated with `generators/factory.py` and labelled so.
+- Every code cell was run from the laptop against live Impala (read-only queries; images regenerated there).
+- Stress test on the demo FAIL `CBCL1260510A0380`: blur, noise and a 10 px shift still measure the overhang;
+  the mirrored image and the image 5 % darker (250 → 237, below 245) are missed with nothing flagging them.
+- An X-ray FAIL is graded REJECT and never built into a pack, so no FAIL image has a VIN; the notebook says so.
+- `app/media.kerberos_ticket()` silences `klist -s` output (a laptop without a ticket printed "Cache not found").
+- matplotlib installed in the laptop `.venv` (already in `requirements.txt`).

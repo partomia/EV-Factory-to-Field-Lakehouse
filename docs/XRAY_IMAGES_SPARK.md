@@ -13,6 +13,9 @@ Unlike OGX, EVX decodes the pixels in that constraint: the QC images are small 8
 
 Counts below are from the live tables on 2026-11-30 (history 2026-02-09 .. 2026-11-10). Data is synthetic.
 
+The notebook [`notebooks/xray_images_demo.ipynb`](../notebooks/xray_images_demo.ipynb) walks the same path live on
+CAI: the same queries, the same decode and measurement on real images, and the stress test of Step 8.
+
 ## What lands
 
 | Source | Files | When | Contract |
