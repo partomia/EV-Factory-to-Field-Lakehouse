@@ -906,3 +906,13 @@
   `EVX_WORKLOAD_USER` / `EVX_WORKLOAD_PASSWORD` stay (governance and NiFi use them). Tests: SPNEGO auth object
   and no headers on the single cached call, HTTP 401 status only, missing `requests_gssapi` gives
   `idbroker: ImportError`. Full suite 258 passed.
+
+## 2026-11-30 12:00 IST - Vision images confirmed; X-ray images document
+
+- The owner confirmed the Cell X-ray viewer loads the image with the overhang box after `34088d6`.
+- `docs/XRAY_IMAGES_SPARK.md`: the X-ray and film path landing → bronze → extract → gold → `semantic.media_xray`
+  → workbench, modelled on OGX `docs/DRONE_VIDEO_SPARK.md`, with live counts read on 2026-11-30 (read-only
+  Impala queries). Every X-ray FAIL has a pixel blob; 112 PASS images have one too, all with score 0.86-0.99 (the
+  planted sub-threshold overhang); 35 of those cells reached a vehicle, 27 on the WORKLIST. Extracted box equals
+  the vendor box on 9,483 of 9,483. Shortcomings S1-S11, the OGX files to reuse, and estimates E1-E9 (only E1
+  fits in an hour; the OGX-level image layer is about 1.5-2 weeks).

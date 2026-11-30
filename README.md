@@ -13,6 +13,7 @@ Synthetic EV battery factory-to-field lakehouse on Cloudera (CDE, Impala, CAI, D
 | Sync CAI project from git | `python ci/setup_cai.py --run evx-uc01-00-sync-code` |
 | M1 walkthrough on CAI | `python ci/setup_cai.py --run evx-walkthrough-check` → `outputs/walkthrough.log` |
 | M1 presenter runbook | [docs/DEMO_RUNBOOK.md](docs/DEMO_RUNBOOK.md) |
+| X-ray and film images through Spark, shortcomings, enhancement plan | [docs/XRAY_IMAGES_SPARK.md](docs/XRAY_IMAGES_SPARK.md) |
 | Start / stop the live demo | `python scripts/platform_ctl.py status` then `start` or `stop` |
 | M1 walkthrough check (Impala + CDV) | `.venv/bin/python scripts/m1_walkthrough_check.py` — [results](docs/M1_WALKTHROUGH_RESULTS.md) |
 
