@@ -104,21 +104,37 @@ def _expiry(value) -> float:
     return datetime.fromisoformat(str(value).replace("Z", "+00:00")).timestamp() - 60
 
 
-def vended_credentials(user: str, password: str) -> dict:
-    """Short-lived S3 credentials from the data lake IDBroker (RAZ-mapped role) for the workload user, cached in
-    memory until shortly before they expire. aws-cab takes a Knox token, not basic auth: the token comes from the
-    knoxtoken endpoint with the workload user's basic auth. Raises IdBrokerHTTPError on a non-200 answer."""
+def kerberos_ticket() -> bool:
+    """True when this session holds a valid Kerberos ticket (CAI engines do, for the workload user)."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("klist"):
+        return False
+    try:
+        return subprocess.call(["klist", "-s"], timeout=10) == 0
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _spnego_auth():
+    from requests_gssapi import OPTIONAL, HTTPSPNEGOAuth
+
+    return HTTPSPNEGOAuth(mutual_authentication=OPTIONAL)
+
+
+def vended_credentials() -> dict:
+    """Short-lived S3 credentials from the data lake IDBroker (RAZ-mapped role) for the session's Kerberos user,
+    cached in memory until shortly before they expire. IDBroker offers only Negotiate: basic auth gets HTTP 401 on
+    both aws-cab and dt/knoxtoken, so aws-cab is called with SPNEGO from the session's ticket. Raises
+    IdBrokerHTTPError on a non-200 answer."""
     import time
 
     import requests
 
     if _VENDED["creds"] and time.time() < _VENDED["until"]:
         return _VENDED["creds"]
-    t = requests.get(_idbroker_url("idbroker_token_url"), auth=(user, password), timeout=20)
-    token = t.json().get("access_token") if t.status_code == 200 else None
-    if not token:
-        raise IdBrokerHTTPError(t.status_code, "idbroker-token")
-    r = requests.get(_idbroker_url(), headers={"Authorization": f"Bearer {token}"}, timeout=20)
+    r = requests.get(_idbroker_url(), auth=_spnego_auth(), timeout=20)
     if r.status_code != 200:
         raise IdBrokerHTTPError(r.status_code)
     body = r.json()
@@ -137,7 +153,7 @@ def vended_credentials(user: str, password: str) -> dict:
 
 
 def _idbroker_failure(exc: Exception) -> None:
-    """Status or exception class only: never the body, the user, the password or a credential field."""
+    """Status or exception class only: never the body, a ticket or a credential field."""
     global _LAST_FAILURE
     _LAST_FAILURE = (f"{exc.stage}: HTTP {exc.status}" if isinstance(exc, IdBrokerHTTPError)
                      else f"idbroker: {type(exc).__name__}")
@@ -156,10 +172,9 @@ def read_s3(uri: str) -> bytes | None:
         _log_failure("import boto3", e)
         return None
     bucket, key = m.group(1), m.group(2)
-    user, password = os.environ.get("EVX_WORKLOAD_USER"), os.environ.get("EVX_WORKLOAD_PASSWORD")
-    if user and password:
+    if kerberos_ticket():
         try:
-            client = boto3.client("s3", **vended_credentials(user, password))
+            client = boto3.client("s3", **vended_credentials())
         except Exception as e:  # noqa: BLE001
             _idbroker_failure(e)
             return None

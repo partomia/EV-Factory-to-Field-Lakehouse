@@ -84,12 +84,13 @@ def test_last_failure_is_set_for_a_missing_boto3_and_a_denied_get_object_and_cle
     assert media.last_failure() is None
 
 
-def test_vision_launcher_requires_boto3():
+def test_vision_launcher_requires_boto3_and_gssapi():
     from pathlib import Path
 
     src = (Path(__file__).resolve().parents[1] / "app" / "launch_vision_app.py").read_text()
-    assert "import boto3" in src.split("def _ensure_app_packages")[0]
-    assert '"boto3"]' in src
+    check = src.split("def _ensure_app_packages")[0]
+    assert "import boto3" in check and "import requests_gssapi" in check
+    assert '"boto3", "requests-gssapi"]' in src
 
 
 def test_s3_session_drops_the_static_key_providers():
@@ -127,12 +128,21 @@ import pytest  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
-def _no_workload_user(monkeypatch):
+def _no_ticket(monkeypatch):
     from app import media
 
-    monkeypatch.delenv("EVX_WORKLOAD_USER", raising=False)
-    monkeypatch.delenv("EVX_WORKLOAD_PASSWORD", raising=False)
+    monkeypatch.setattr(media, "kerberos_ticket", lambda: False)
     media._VENDED.update(creds=None, until=0.0)
+
+
+SPNEGO = object()
+
+
+def _with_ticket(monkeypatch):
+    from app import media
+
+    monkeypatch.setattr(media, "kerberos_ticket", lambda: True)
+    monkeypatch.setattr(media, "_spnego_auth", lambda: SPNEGO)
 
 
 class _Resp:
@@ -171,33 +181,28 @@ def test_idbroker_200_builds_the_client_and_logs_no_secret(monkeypatch, caplog):
 
     def get(url, timeout, auth=None, headers=None):
         seen.append({"url": url, "auth": auth, "headers": headers, "timeout": timeout})
-        if "/knoxtoken/" in url:
-            return _Resp(200, {"access_token": "planted-knox-token"})
         return _Resp(200, {"Credentials": {"AccessKeyId": "ASIAVENDED", "SecretAccessKey": "planted-secret",
                                            "SessionToken": "planted-token", "Expiration": 4102444800000}})
 
     calls = []
     monkeypatch.setitem(sys.modules, "boto3", _fake_boto3(calls))
     monkeypatch.setattr(requests, "get", get)
-    monkeypatch.setenv("EVX_WORKLOAD_USER", "workload-user")
-    monkeypatch.setenv("EVX_WORKLOAD_PASSWORD", "planted-password")
+    _with_ticket(monkeypatch)
     with caplog.at_level("DEBUG", logger="evx.media"):
         assert media.read_s3("s3://bucket/a.png") == b"png"
         assert media.read_s3("s3://bucket/b.png") == b"png"
-    token_call, creds_call = seen
-    assert len(seen) == 2, "credentials are cached for the second read"
-    assert "/knoxtoken/api/v1/token" in token_call["url"] and token_call["timeout"] == 20
-    assert token_call["auth"] == ("workload-user", "planted-password") and not token_call["headers"]
-    assert creds_call["url"].endswith("/cab/api/v1/credentials") and creds_call["timeout"] == 20
-    assert creds_call["headers"] == {"Authorization": "Bearer planted-knox-token"} and creds_call["auth"] is None
+    assert len(seen) == 1, "credentials are cached for the second read"
+    creds_call = seen[0]
+    assert creds_call["url"].endswith("/aws-cab/cab/api/v1/credentials") and creds_call["timeout"] == 20
+    assert creds_call["auth"] is SPNEGO and not creds_call["headers"], "Kerberos only: no basic auth, no bearer"
     assert calls[0] == ("s3", {"aws_access_key_id": "ASIAVENDED", "aws_secret_access_key": "planted-secret",
                                "aws_session_token": "planted-token"})
     assert media.last_failure() is None
-    for secret in ("planted-password", "planted-secret", "planted-token", "planted-knox-token"):
+    for secret in ("planted-secret", "planted-token"):
         assert secret not in caplog.text
 
 
-def test_idbroker_token_401_sets_the_token_status_only(monkeypatch, caplog):
+def test_idbroker_401_sets_the_status_only(monkeypatch, caplog):
     import sys
 
     import requests
@@ -205,38 +210,29 @@ def test_idbroker_token_401_sets_the_token_status_only(monkeypatch, caplog):
 
     monkeypatch.setitem(sys.modules, "boto3", _fake_boto3([]))
     monkeypatch.setattr(requests, "get", lambda url, timeout, auth=None, headers=None: _Resp(401, {"e": "planted-body"}))
-    monkeypatch.setenv("EVX_WORKLOAD_USER", "workload-user")
-    monkeypatch.setenv("EVX_WORKLOAD_PASSWORD", "planted-password")
+    _with_ticket(monkeypatch)
     with caplog.at_level("WARNING", logger="evx.media"):
         assert media.read_s3("s3://bucket/a.png") is None
-    assert media.last_failure() == "idbroker-token: HTTP 401"
-    for planted in ("planted-body", "planted-password"):
-        assert planted not in caplog.text and planted not in media.last_failure()
+    assert media.last_failure() == "idbroker: HTTP 401"
+    assert "planted-body" not in caplog.text and "planted-body" not in media.last_failure()
 
 
-def test_idbroker_403_sets_the_status_only(monkeypatch, caplog):
+def test_missing_gssapi_sets_the_exception_class_only(monkeypatch):
     import sys
 
-    import requests
     from app import media
 
-    def get(url, timeout, auth=None, headers=None):
-        if "/knoxtoken/" in url:
-            return _Resp(200, {"access_token": "planted-knox-token"})
-        return _Resp(403, {"error": "planted-body"})
+    def no_gssapi():
+        raise ImportError("No module named 'requests_gssapi'")
 
     monkeypatch.setitem(sys.modules, "boto3", _fake_boto3([]))
-    monkeypatch.setattr(requests, "get", get)
-    monkeypatch.setenv("EVX_WORKLOAD_USER", "workload-user")
-    monkeypatch.setenv("EVX_WORKLOAD_PASSWORD", "planted-password")
-    with caplog.at_level("WARNING", logger="evx.media"):
-        assert media.read_s3("s3://bucket/a.png") is None
-    assert media.last_failure() == "idbroker: HTTP 403"
-    for planted in ("planted-body", "planted-password", "planted-knox-token"):
-        assert planted not in caplog.text and planted not in media.last_failure()
+    monkeypatch.setattr(media, "kerberos_ticket", lambda: True)
+    monkeypatch.setattr(media, "_spnego_auth", no_gssapi)
+    assert media.read_s3("s3://bucket/a.png") is None
+    assert media.last_failure() == "idbroker: ImportError"
 
 
-def test_without_workload_user_the_filtered_role_session_is_used(monkeypatch):
+def test_without_a_ticket_the_filtered_role_session_is_used(monkeypatch):
     import sys
     import types
 
@@ -244,7 +240,7 @@ def test_without_workload_user_the_filtered_role_session_is_used(monkeypatch):
     from app import media
 
     used = []
-    monkeypatch.setattr(requests, "get", lambda *a, **k: pytest.fail("IDBroker called without a workload user"))
+    monkeypatch.setattr(requests, "get", lambda *a, **k: pytest.fail("IDBroker called without a Kerberos ticket"))
     monkeypatch.setattr(media, "credential_session", lambda: used.append("filtered") or "core")
 
     class Session:

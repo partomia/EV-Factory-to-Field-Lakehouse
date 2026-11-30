@@ -36,6 +36,7 @@ def _packages_ok() -> bool:
         import boto3  # noqa: F401
         import impala.dbapi  # noqa: F401
         import pyarrow  # noqa: F401
+        import requests_gssapi  # noqa: F401
         import streamlit  # noqa: F401
         from PIL import Image  # noqa: F401
         return True
@@ -46,10 +47,10 @@ def _packages_ok() -> bool:
 def _ensure_app_packages() -> None:
     if _packages_ok():
         return
-    _note("pip install streamlit, impyla, pyarrow<18, Pillow, boto3")
+    _note("pip install streamlit, impyla, pyarrow<18, Pillow, boto3, requests-gssapi")
     code = subprocess.call(
         [sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "--only-binary=:all:",
-         "--upgrade", "pyarrow>=14,<18", "pandas", "Pillow", "streamlit>=1.32", "impyla==0.21.0", "boto3"],
+         "--upgrade", "pyarrow>=14,<18", "pandas", "Pillow", "streamlit>=1.32", "impyla==0.21.0", "boto3", "requests-gssapi"],
         cwd=ROOT)
     _note(f"pip exit {code}")
     if code != 0 or not _packages_ok():

@@ -880,3 +880,29 @@
   `last_failure`; a token HTTP 401 gives `idbroker-token: HTTP 401`. Full suite 258 passed.
 - **Impala:** `rsingh_evx_gold.dim_vehicle` was refreshed after `0edcb6b` and reads 18,337 rows without another
   warehouse restart; `media_xray` reads 40,220.
+
+## 2026-11-30 10:50 IST - Streams restarted after a Kafka outage; producer replay; Vision IDBroker call uses Kerberos
+
+- **Status at start:** both CAI apps running, `evx-uc01-service` deployed, NiFi 4 running / 1 stopped (hold).
+  Four Kafka streams (telemetry 1344, dtc 1347, qc 1349, line 1350) had failed on 2026-11-26 at about 18:16 UTC
+  after about 8 h 45 min: driver logs show `TimeoutException: Timed out waiting for a node assignment` on
+  `listNodes` / `fetchMetadata` for about 2 minutes (shared `federal-kafka` brokers not answering), three offset
+  retries, then the query stopped. `stream-agg` 1345 and `stream-line-window` 1351 stayed up.
+- `platform_ctl.py start`: runs 1400-1403 from the checkpoints; all six streams running. Producer 1404
+  (`--setup --dates 2026-11-06`, telemetry): every topic EXISTS, 283,706 messages from 2,084 vehicles in 13 s.
+  Nightly DAG left off on purpose (owner): its window is the five dates already built, and its scheduled stream
+  drains would share checkpoints with the continuous runs.
+- **Vision image bytes (cause).** After the sync to `928a3e8` and an app restart the X-ray page showed
+  `idbroker-token: HTTP 401`; the synced `app/media.py` and `config/lakehouse.json` matched the local sizes, so
+  not stale code. A temporary CAI job (`evx-zz-diag-idbroker`, deleted with its files afterwards; output was
+  status codes and booleans only) showed: both `dt/knoxtoken` and `aws-cab` answer 401 with only `Negotiate` for
+  anonymous and basic auth; the engine has a valid Kerberos ticket (`klist -s` 0); SPNEGO to `aws-cab` gives 200
+  with all three credential fields; `get_object` on the X-ray `CBCL1260510A0380` raw object with them returned
+  2,321 bytes. From the laptop IDBroker port 8444 is not reachable (ConnectTimeout).
+- **Change.** `app/media.vended_credentials()` GETs `aws-cab` with `requests_gssapi.HTTPSPNEGOAuth` (mutual
+  auth optional), no basic auth and no Knox token; `idbroker_token_url` removed from `config/lakehouse.json`. The
+  IDBroker path is used when `klist -s` succeeds, otherwise the filtered role session as before.
+  `requests-gssapi` added to `requirements.txt` and to the Vision launcher's import check and pip install.
+  `EVX_WORKLOAD_USER` / `EVX_WORKLOAD_PASSWORD` stay (governance and NiFi use them). Tests: SPNEGO auth object
+  and no headers on the single cached call, HTTP 401 status only, missing `requests_gssapi` gives
+  `idbroker: ImportError`. Full suite 258 passed.
